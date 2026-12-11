@@ -7,11 +7,11 @@
 #   pipeline/build.sh --fresh    first fetch Geofabrik's newest, if newer
 #   pipeline/build.sh --download-only   fetch the data, build nothing
 #
-# The areas (pipeline/areas.py: Great Britain, then Italy) are built one
-# after another, each start to end. One built already from the same data by
+# The areas (pipeline/areas.py: Great Britain, then the Isle of Man) are
+# built one after another, each start to end. One built already from the same data by
 # the same pipeline (by a run that stopped in a later one) is not built
 # again. Needs Java 21+, uv, ~24 GB of RAM, and ~100 GB of disk the first
-# time (~40 GB after). Takes about three hours; each step says roughly how
+# time (~40 GB after). Takes two hours or so; each step says roughly how
 # long it usually takes.
 # Everything lands under data/ (gitignored): data/src downloads, data/work
 # intermediate files, an area's in data/work/<area>, data/out what gets
@@ -53,7 +53,7 @@ PLANETILER_VERSION=v0.10.2
 [[ -f "$SRC/planetiler.jar" ]] || curl -fL --progress-bar -o "$SRC/planetiler.jar" \
   "https://github.com/onthegomap/planetiler/releases/download/$PLANETILER_VERSION/planetiler.jar"
 AREAS=$($PY pipeline/areas.py ids)
-STEPS=$((3 + 10 * $(wc -w <<<"$AREAS") + 2))
+STEPS=$((3 + 11 * $(wc -w <<<"$AREAS") + 2))
 
 # Great Britain's files, from before there were other areas, where its are now.
 if [[ -d "$WORK/terrain" && ! -d "$WORK/gb" ]]; then
@@ -190,7 +190,7 @@ build_area() {
   local stamp
   stamp="$(revision) $(cat "$SRC/$STEM.name")"
   if [[ "$(cat "$W/built" 2>/dev/null)" == "$stamp" && -f "$W/overview.mbtiles" ]]; then
-    N=$((N + 10))
+    N=$((N + 11))
     printf '\n==> [%s/%s] %s: built already, from %s by this pipeline (in a run that stopped later on): kept\n' \
       "$N" "$STEPS" "${AREA_NAME^}" "$(cat "$SRC/$STEM.name")"
     return
@@ -239,29 +239,37 @@ build_area() {
   $PY -u pipeline/jut.py "$area" "$PBF" "$SRC/sources/water-polygons-split-3857.zip" "$WORK/regions.json" \
     "$SRC/index-v1.json" "$heights" "$W/graph.npz" "$W/driving.npz" "$W/jut"
 
-  next "car parks: how far each is from a path a walk would use" "$(usually 10)"
+  next "car parks: how far each is from a path a walk would use; the sights a walk goes to; the town (land, buildings); bus stops and stations" "$(usually 15)"
   mkdir -p "$W/parking"
-  $PY -u pipeline/parking.py "$area" "$PBF" "$W/parking/near.tsv" "$W/parking/parks.tsv"
+  $PY -u pipeline/parking.py "$area" "$PBF" "$W/parking/near.tsv" "$W/parking/parks.tsv" "$W/parking/sights.tsv" \
+    "$W/parking/land.npz" "$W/parking/stops.tsv"
+
+  # Lines, and map tiles, only round the regions: the extract's bounds hold
+  # a lot of sea, other countries, and England's counties left out
+  # (pipeline/regions.py), all of which would be time spent on nothing. But
+  # Great Britain's base map is made whole, as it was: its z0-7 are the
+  # overview the app ships, which would otherwise have a hole (no sea, no
+  # coast) over the south-east at zooms 5 to 7; it costs a few minutes.
+  $PY pipeline/areas.py poly "$area" "$WORK/regions.json" "$W/area.poly"
+  local polygon=(--polygon="$W/area.poly") base_polygon=(--polygon="$W/area.poly")
+  if [[ "$HEIGHTS" == gb ]]; then base_polygon=(); fi
 
   next "how much the ways are walked, from Strava's heatmap ($SRC/walked/strava-run.mbtiles)" \
-    "about an hour for Great Britain, a tile at a time with its progress shown; seconds where there are no tiles"
+    "under an hour for Great Britain, a tile at a time with its progress shown; seconds where there are no tiles"
   $PY -u pipeline/walked.py "$area" "$BOUNDS" "$W/graph.npz" "$W/driving.npz" "$W/parking/parks.tsv" \
-    "$SRC/walked/strava-run.mbtiles" "$W/walked"
+    "$W/parking/sights.tsv" "$W/parking/land.npz" "$SRC/walked/strava-run.mbtiles" "$W/walked" "$W/area.poly"
 
-  # Outside Great Britain, tiles only round the regions: the extract's
-  # bounds hold a lot of sea and other countries, all empty tiles.
-  local polygon=()
-  if [[ "$HEIGHTS" != gb ]]; then
-    $PY pipeline/areas.py poly "$area" "$WORK/regions.json" "$W/area.poly"
-    polygon=(--polygon="$W/area.poly")
-  fi
+  next "approach scores: the popular routes up each peak from a car park or stop, and the peak score from them" \
+    "2 or 3 minutes for Great Britain, its progress shown; seconds where there are no Strava tiles"
+  $PY -u pipeline/approach.py "$area" "$heights" "$W/graph.npz" "$W/driving.npz" "$W/walked/ways.npz" \
+    "$W/parking/parks.tsv" "$W/parking/stops.tsv" "$W/jut"
 
   next "base map tiles (Planetiler, OpenMapTiles)" "$(usually 18)"
   echo "    Planetiler's own log follows, with its own progress and time left. Its few WAR lines about"
   echo "    boundaries it cannot close are neighbours' borders that run past the map's edge: expected."
   java -Xmx12g -jar "$SRC/planetiler.jar" --osm-path="$PBF" \
     --output="$W/omt.mbtiles" --download --download-dir="$SRC/sources" --tmpdir="$WORK/tmp" --force \
-    --languages=en --exclude-layers=housenumber --maxzoom=14 --bounds="$BOUNDS" "${polygon[@]}"
+    --languages=en --exclude-layers=housenumber --maxzoom=14 --bounds="$BOUNDS" "${base_polygon[@]}"
 
   next "hiking tiles: paths, rights of way, routes, contours, car parks, peak scores, how walked" "$(usually 3)"
   echo "    Planetiler's own log follows; its \"data errors:\" list at the end is usually empty: expected."

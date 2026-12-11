@@ -55,7 +55,11 @@ import java.util.regex.Pattern;
  *   jut           each named peak's scores (pipeline/jut.py): how impressively
  *                 it rises above where someone can stand round it, "kind"
  *                 path (a path or road), sea, or lake, lake10 or lake50 (a
- *                 lake of 1, 10 or 50 hectares or more). For each, a point
+ *                 lake of 1, 10 or 50 hectares or more); or approach (from
+ *                 the popular routes up it alone, pipeline/approach.py),
+ *                 whose summits have "peak", the peak's OSM id as text, and whose
+ *                 routes are lines too, with "route" 1 and that "peak", from
+ *                 zoom 8, each peak's its own. For each, a point
  *                 at the summit with its "score" (whole metres), "rank" (1,
  *                 the highest within 5 km; 2, the highest in its county,
  *                 with none higher within 15 km over its border either),
@@ -66,16 +70,28 @@ import java.util.regex.Pattern;
  *                 to its base, the place it rises most from, and a point
  *                 there, with "kind" and "peak_score", the summit's score.
  *   walked        how much ways are walked, as lines, where there is a
- *                 Strava heatmap tile (pipeline/walked.py's walked.gpkg), from zoom 11 (as drawn):
+ *                 Strava heatmap tile (pipeline/walked.py's walked.gpkg), from zoom 9 (the app draws
+ *                 them from 9.5):
  *                 "heat" 1 to 255 (half-octave steps); "mapped" 1 along
  *                 a way the map has, absent where people walk and the map
- *                 has no way; "road" 1 along a way cars use; "park_m", the
+ *                 has no way; "road" 1 along a way cars use; "urban" 1 in
+ *                 the town (a path between houses, a pavement: the app
+ *                 shows it with the roads, not off them); "park_m", the
  *                 metres on foot from the car park a walker would start
  *                 from, and "loop_m", the shortest round walk from it that
  *                 takes the line in, "loop_pop_m" the shortest coming back
  *                 along popular ways, "loop_off_m" the shortest mostly off
- *                 the roads, "loop_po_m" both (each in whole km, as the app
- *                 asks for them, where there is one).
+ *                 the roads, "loop_po_m" both; and "oab_m", the shortest
+ *                 out and back from it along popular ways that takes the
+ *                 line in, "oab_off_m" the shortest mostly off the roads,
+ *                 "oab_sight_m" the shortest to a summit or sight on the
+ *                 way, "oab_so_m" both (each in whole km, as the app asks
+ *                 for them, where there is one).
+ *   walked_gap    the gaps in those walks, from zoom 9: where a walk at
+ *                 least half off the roads has no line, or goes along a
+ *                 road, for the app to draw it dotted; "road", "park_m",
+ *                 and the walks' fields as "walked" has them, each for
+ *                 the walks at least half off the roads (walked.py).
  *
  *   java -cp planetiler.jar Hiking.java --osm-path=... --contours=<dir> --jut=<dir> --parking=<tsv> --walked=<gpkg> --output=...
  */
@@ -138,8 +154,20 @@ public class Hiking implements Profile {
           .setAttr("ele", sf.getLong("ele"))
           .setAttr("county", blankless(sf.getString("county")))
           .setAttr("country", blankless(sf.getString("country")))
+          // An approach score's peak (its OSM id, as text: the app's map filters compare numbers as 32-bit
+          // floats, too coarse for it), as its routes have it: what the app shows when it is tapped.
+          .setAttr("peak", sf.hasTag("peak") ? Long.toString(sf.getLong("peak")) : null)
           .setSortKey((int) -(rank * 200_000 + close * 100_000 + Math.min(score, 99_999)))
           .setMinZoom(8);
+      } else if (sf.hasTag("route")) {
+        // The routes up a peak its approach score is from (approach.py), with its id: the app shows a peak's
+        // when its score is tapped, at any zoom a score shows.
+        features.line("jut")
+          .setAttr("kind", kind)
+          .setAttr("route", 1)
+          .setAttr("peak", Long.toString(sf.getLong("peak")))
+          .setMinZoom(8)
+          .setMinPixelSize(0);
       } else {
         (sf.isPoint() ? features.point("jut") : features.line("jut"))
           .setAttr("kind", kind)
@@ -150,16 +178,23 @@ public class Hiking implements Profile {
       return;
     }
     if ("walked".equals(sf.getSource())) {
-      features.line("walked")
-        .setAttr("heat", sf.getLong("heat"))
-        .setAttr("mapped", sf.getLong("mapped") == 1 ? 1 : null)
+      // Heat 0: a gap in a walk, where it has no line or is along a road, in a layer of its own.
+      boolean gap = sf.getLong("heat") == 0;
+      features.line(gap ? "walked_gap" : "walked")
+        .setAttr("heat", gap ? null : sf.getLong("heat"))
+        .setAttr("mapped", !gap && sf.getLong("mapped") == 1 ? 1 : null)
         .setAttr("road", sf.getLong("road") == 1 ? 1 : null)
+        .setAttr("urban", !gap && sf.getLong("urban") == 1 ? 1 : null)
         .setAttr("park_m", sf.getLong("park_m") > 0 ? sf.getLong("park_m") : null)
         .setAttr("loop_m", sf.getLong("loop_m") > 0 ? sf.getLong("loop_m") : null)
         .setAttr("loop_pop_m", sf.getLong("loop_pop_m") > 0 ? sf.getLong("loop_pop_m") : null)
         .setAttr("loop_off_m", sf.getLong("loop_off_m") > 0 ? sf.getLong("loop_off_m") : null)
         .setAttr("loop_po_m", sf.getLong("loop_po_m") > 0 ? sf.getLong("loop_po_m") : null)
-        .setMinZoom(11)
+        .setAttr("oab_m", sf.getLong("oab_m") > 0 ? sf.getLong("oab_m") : null)
+        .setAttr("oab_off_m", sf.getLong("oab_off_m") > 0 ? sf.getLong("oab_off_m") : null)
+        .setAttr("oab_sight_m", sf.getLong("oab_sight_m") > 0 ? sf.getLong("oab_sight_m") : null)
+        .setAttr("oab_so_m", sf.getLong("oab_so_m") > 0 ? sf.getLong("oab_so_m") : null)
+        .setMinZoom(9)
         .setMinPixelSize(0);
       return;
     }
@@ -398,11 +433,13 @@ public class Hiking implements Profile {
     if (layer.equals("feature") || layer.equals("peak") || layer.equals("parking") || layer.equals("jut")) {
       return items;
     }
-    if (layer.equals("walked")) {
+    if (layer.equals("walked") || layer.equals("walked_gap")) {
       // Joined the same, but from zoom 13 none dropped for being short: a way's heat changes along
       // it, and a short stretch of one heat left out would be a gap in the line. Further out, under
-      // half a pixel (10 m and more) is no gap that shows, and there are a great many of them.
-      return FeatureMerge.mergeLineStrings(items, zoom <= 12 ? 0.5 : 0, 0.25, 4);
+      // half a pixel (10 m and more) is no gap that shows, and there are a great many of them; at
+      // zooms 9 and 10, under a pixel (75 m and more), which keeps a city's tile about as big as
+      // at zoom 11.
+      return FeatureMerge.mergeLineStrings(items, zoom <= 10 ? 1 : zoom <= 12 ? 0.5 : 0, 0.25, 4);
     }
     // Join the pieces of each line that share their attributes, so dashes
     // and labels run on across way boundaries.

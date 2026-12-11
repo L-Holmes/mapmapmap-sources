@@ -2,7 +2,8 @@
 
 The map data the [mapmapmap](https://github.com/L-Holmes/APP-map-map-map)
 Android app downloads: offline hiking maps, and walking and driving route
-graphs, for Great Britain and Italy, and the pipeline that builds them.
+graphs, for Great Britain (less England's south and east) and the Isle of
+Man, and the pipeline that builds them.
 
 The files are not in the git history. Each **release** holds a full set of
 regions, and the app always reads the newest:
@@ -29,20 +30,30 @@ its SHA-256. By hand: `cat great-britain.mbtiles.? > great-britain.mbtiles`.
 
 Regions (Geofabrik's boundaries):
 
-- all of Great Britain, England, Scotland, Wales, and England's 47
-  counties. A county is typically 50 to 90 MB; all of Great Britain is
-  3.2 GB. The relief adds 5 to 30 MB a county (Lancashire 10, Cumbria 27),
-  and an estimated 500 to 700 MB to all of Great Britain.
-- Italy, in Geofabrik's five parts: North-West (1.4 GB), North-East (1.3),
-  Central (1.0) and Southern Italy (1.0), and Sicily and Sardinia (0.6).
-  Italy is a heading in the app, not a download: all of it would be over
-  GitHub's 2 GiB a file, and more than a phone wants.
+- all of Great Britain, England, Scotland, Wales, and 28 of England's 47
+  counties. A county is typically 50 to 90 MB. The relief adds 5 to 30 MB
+  a county (Lancashire 10, Cumbria 27).
+- the Isle of Man, whole (since December 2026): an area of its own, as
+  Geofabrik's United Kingdom extract does not have it.
 
-The Alps (by country, and all of Slovenia) and Norway (in its five
-landsdeler) are defined too, and were built once (October 2026: the
-Austrian Alps 1.6 GB, Northern Norway 1.8 GB, the rest 0.3 to 1.6), but are
-not built or published: `BUILT` in `pipeline/areas.py` leaves them out.
-Adding one there is all it takes to have it again.
+**Left out (December 2026, the owner's decision):** England's south and
+east, where there will be no hiking: Lincolnshire, Norfolk, Suffolk,
+Essex, Kent, East and West Sussex, Surrey, Greater London, the Isle of
+Wight, Hampshire, Oxfordshire, Buckinghamshire, Berkshire,
+Northamptonshire, Hertfordshire, Bedfordshire, Cambridgeshire (with
+Huntingdon and Peterborough) and Rutland (`LEFT_OUT` in
+`pipeline/regions.py`). Nothing is built there: England, and all of Great
+Britain, are the counties kept (as Geofabrik draws them, a few km past each
+border), which makes `./update-maps.sh` quicker and the downloads smaller.
+Italy (in Geofabrik's five parts, 0.6 to 1.4 GB each), built and published
+from October 2026, was left out at the same time, for the same reason.
+
+Italy, the Alps (by country, and all of Slovenia) and Norway (in its five
+landsdeler) are defined, and were built once (October 2026: the Austrian
+Alps 1.6 GB, Northern Norway 1.8 GB, the rest 0.3 to 1.6), but are not
+built or published: `BUILT` in `pipeline/areas.py` leaves them out. Adding
+one there is all it takes to have it again; a county, taking it out of
+`LEFT_OUT`.
 
 ## Updating the maps
 
@@ -60,9 +71,9 @@ That is the whole job. In order, it:
    the pipeline has changed since, and stops there if neither (`--force`
    rebuilds anyway);
 3. downloads the newest data and rebuilds every region, an area at a time
-   (Great Britain, then Italy: about three hours, more the first time, for
-   England's LIDAR and the Copernicus DEM);
-4. publishes them here as a new release (~18 GB: under two hours at
+   (Great Britain, then the Isle of Man: a couple of hours, more the first
+   time, for England's LIDAR and the Copernicus DEM);
+4. publishes them here as a new release (~11 GB: about an hour at
    3 MB/s, more on a slow line; four files go up at a time).
 
 Each step says what it is doing, how long it usually takes and how long the
@@ -86,7 +97,7 @@ Monthly is plenty. It needs, on the machine that runs it:
 Everything it downloads and builds stays in `data/` (gitignored). The first
 run also fetches the Environment Agency's LIDAR for England (about half an
 hour; kept in `data/src/lidar`, so later runs fetch only squares that
-failed), and the Copernicus DEM for Italy (some 3 GB, kept in
+failed), and the Copernicus DEM for the Isle of Man (a few tiles, kept in
 `data/src/copernicus`). Temporary files go in `data/tmp`, emptied each
 run, not `/tmp`, which may be memory. An area's files are in `data/work/<area>`: Great
 Britain's relief's 20 m height grid and what is worked out from it take
@@ -135,14 +146,15 @@ build before publishing it.
 
 | | | Licence |
 | --- | --- | --- |
-| OpenStreetMap, Geofabrik's United Kingdom and Italy extracts | roads, paths, rights of way, land, names | ODbL: credit "© OpenStreetMap contributors" |
+| OpenStreetMap, Geofabrik's United Kingdom and Isle of Man extracts | roads, paths, rights of way, land, names | ODbL: credit "© OpenStreetMap contributors" |
 | OS Terrain 50, 50 m height grid for Great Britain | contours, and climb on the walking graph | OGL: credit "Contains OS data © Crown copyright and database right" |
 | The Copernicus DEM, GLO-30: 1 arc-second (about 30 m) heights, everywhere but Great Britain | contours, relief, peak scores and climb | Free to use with credit: "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved" |
 | Natural Earth, OSM water polygons | low zooms and the sea, fetched by Planetiler | public domain / ODbL |
 
 Geofabrik's United Kingdom is England, Scotland and Wales; Northern Ireland
-is in its Ireland extract. So the regions are Great Britain, its three
-countries, and England's 47 counties.
+is in its Ireland extract, and the Isle of Man has an extract of its own.
+So the regions are Great Britain, its three countries, England's counties
+(less those left out), and the Isle of Man.
 
 The Copernicus DEM is a surface model: in a wood its height is the trees'
 tops, near enough, not the ground. On open hills and mountains, what the
@@ -160,7 +172,8 @@ regions from what it builds:
 | Area | Extract | Heights | Grid | |
 | --- | --- | --- | --- | --- |
 | `gb` | United Kingdom | OS Terrain 50; the Environment Agency's LIDAR in England | OSGB, 20 m (50 m for the graphs' climbs) | built |
-| `italy` | Italy | Copernicus DEM | transverse Mercator about 12.8°E, 25 m | built |
+| `iom` | Isle of Man | Copernicus DEM | transverse Mercator about 4.5°W, 25 m | built |
+| `italy` | Italy | Copernicus DEM | transverse Mercator about 12.8°E, 25 m | defined (built October to December 2026) |
 | `alps` | Alps | Copernicus DEM | transverse Mercator about 10.8°E, 25 m | defined |
 | `slovenia` | Slovenia | Copernicus DEM | transverse Mercator about 15°E, 25 m | defined |
 | `norway` | Norway (Svalbard and Jan Mayen left out) | Copernicus DEM | transverse Mercator about 18°E, 30 m | defined |
@@ -178,14 +191,15 @@ then the overview and the catalogue.
 
 | Script | Makes |
 | --- | --- |
-| `pipeline/regions.py` | The regions of the areas built (57: 56 to download, and Italy as a heading), each with its area, and their outlines from Geofabrik's index: in full for cutting, and simplified for the app (`app-regions.json`), which is how it tells which region you are in with no signal. |
+| `pipeline/regions.py` | The regions of the areas built (33, all to download: Great Britain, its countries, England's counties less `LEFT_OUT`, and the Isle of Man), each with its area, and their outlines from Geofabrik's index: in full for cutting, and simplified for the app (`app-regions.json`), which is how it tells which region you are in with no signal. |
 | `pipeline/terrain.py` | Great Britain: OS Terrain 50 as one 1.4 GB height grid (`dem.npy`), and 10 m contours, traced with contourpy and written as shapefiles in WGS84. |
 | `pipeline/copernicus.py` | The other areas: the Copernicus DEM's tiles touching the area's regions, fetched once into `data/src/copernicus`, as the area's height grid (`heights.npy`, 25 or 30 m), and 20 m contours from it, as terrain.py draws them. |
 | `pipeline/lidar.py` | Great Britain: a 20 m height grid for the relief (`heights.npy`): the Environment Agency's LIDAR Composite DTM in England, fetched from its WCS at 10 m in 10 km squares (cached in `data/src/lidar`), OS Terrain 50 elsewhere, blended where they meet. Made again only when a square has come since. |
 | `pipeline/relief.py` | The relief's raster tiles from the height grid, round the area's regions: hill shading (`shade.mbtiles`, zooms 8 to 12) and steep ground in bands from 25° (`slope.mbtiles`, zooms 8 to 14; the zooms below keep the steepest pixel, so it shows zoomed out). Kept from the last run while the heights and the script are as they were. |
 | `pipeline/jut.py` | Each named peak's scores, how impressively it rises above the paths and roads, the sea and the lakes round it, and the place it rises most from (see below), for the hiking tiles' `jut` layer. |
-| `pipeline/parking.py` | How far each car park is from the nearest path a walk would use (see below), for the app to leave out the car parks in town. |
-| `pipeline/walked.py` | How much each way is walked, as lines, from Strava's heatmap tiles in `data/src/walked/strava-run.mbtiles` (see below), with each line's car park and round walks, into a GeoPackage for the hiking tiles' `walked` layer. |
+| `pipeline/parking.py` | How far each car park is from the nearest path a walk would use (see below), for the app to leave out the car parks in town; and, from the same read, the sights a walk out and back goes to (`sights.tsv`, for `walked.py`) and the bus stops, stations and ferry terminals a walk might start from (`stops.tsv`, for `approach.py`). |
+| `pipeline/walked.py` | How much each way is walked, as lines, from Strava's heatmap tiles in `data/src/walked/strava-run.mbtiles` (see below), with each line's car park, round walks and walks out and back, into a GeoPackage for the hiking tiles' `walked` layer; and how walked each way of the walking graph is (`ways.npz`, for `approach.py`). |
+| `pipeline/approach.py` | Each peak's approach score: its peak score from the paths, but only from the popular routes up it from a car park or stop (see below), with those routes, beside `jut.py`'s files for the `jut` layer. |
 | Planetiler, OpenMapTiles profile | The base map: land, water, roads, places, peaks, to z14. |
 | `pipeline/hiking/Hiking.java` | A Planetiler profile of our own for what OpenMapTiles leaves out: every path with its UK right of way (`row`), SAC difficulty, faint or private access; waymarked routes from route relations; the contours; every named peak; and every car park the public may use, from zoom 10, with its spaces (mapped, or worked out from its area: see below), fee, and whether it is for customers only; the peak scores `jut.py` works out; and how walked the ways are, from `walked.py`. |
 | `pipeline/tiles.py merge` | Both tile sets in one file. A vector tile's layers are a repeated protobuf field, so two tiles' bytes, concatenated, are one tile with both sets of layers. |
@@ -257,7 +271,8 @@ elsewhere, OpenStreetMap's boundaries at the level a country's counties
 are: Italy's provinces, Norway's fylker, Switzerland's cantons, Austria's
 states, France's départements and Germany's Landkreise. Slovenia,
 Liechtenstein and Monaco, with none mapped between the country and its
-municipalities, are each a county of their own. A peak's country is its
+municipalities, are each a county of their own, as is the Isle of Man
+(its six sheadings are too small). A peak's country is its
 county's, or outside every county, the one it is in by Geofabrik's
 outline. The scores are in the tiles from zoom 8, each with its peak's
 name, height, county and country, which is what the app's list of them
@@ -278,22 +293,84 @@ A tile's palette index is its heat. The whole method is mapmapmap's
   pixels (34 m) to the nearest way of the walking graph (and any heat
   within 11 m of a way to that way); makes the heat run on along each way
   (gaps of up to 50 m filled, a median over 51 m, run on to junctions,
-  short ways between walked ones walked); traces heat with no way under it
+  short ways between walked ones walked); joins busy stretches less than
+  100 m apart, along a way and across a short way between two busier ones,
+  at the quieter one's heat; traces heat with no way under it
   (2 or more) into lines joined on to the ways; and tells the roads (the
   driving graph's ways) from the rest. Each tile's results are kept in
   `data/work/<area>/walked/walked-tiles.sqlite`, so a stopped build carries on.
 - then for the whole area: each walked way's car park (the nearest on foot
   of those the app shows, a small one counting as further: `parking.py`'s
   `parks.tsv`), and the shortest round walks from it, up to 10 km, at most
-  40% walked twice; coming back along popular ways; at least 80% off road.
+  40% walked twice, with the way out to the loop; coming back along popular
+  ways; at least 80% off road; and the shortest walks out and back from a
+  car park along popular ways, up to 10 km there and back; at least 80% off
+  road; to a sight (`parking.py`'s `sights.tsv`: a named summit, a
+  waterfall, a lake, a viewpoint, a cave, a rock arch or a castle); both.
+- and the gaps in those walks (the ones at least half off the roads): the
+  stretches they take in with no line, and the roads they go along, whole,
+  as lines of heat 0, for the app to draw dotted so that a walk can be
+  followed all the way.
 
 It writes `data/work/<area>/walked/walked.gpkg`, a GeoPackage of every line
 with `heat`, `mapped`, `road`, `park_m`, `loop_m`, `loop_pop_m`,
-`loop_off_m` and `loop_po_m` (the distances in the whole kilometres the app
-asks for), which `Hiking.java` reads, from zoom 11. Great Britain takes
+`loop_off_m`, `loop_po_m`, `oab_m`, `oab_off_m`, `oab_sight_m` and
+`oab_so_m` (the distances in the whole kilometres the app asks for), which
+`Hiking.java` reads, from zoom 9: the lines into the `walked` layer, the
+gaps (heat 0, their walk fields for the walks at least half off the roads)
+into `walked_gap`. Great Britain takes
 about an hour. The Strava file is part of the pipeline's revision
 (`common.sh`), so fetching new tiles is a new version, which
 `update-maps.sh` builds and publishes.
+
+### Approach scores
+
+A peak's approach score is its peak score from the paths (`jut.py`'s
+`path`), but from where a walker on their way up passes: only the points
+of the popular routes up it, from a car park, a bus stop, a station or a
+ferry. `approach.py`, after `walked.py`:
+
+- starts on a way walked enough within 30 m of the summit (from
+  `walked.py`'s `ways.npz`: half of it or more at heat 64 or more, the
+  walked lines' fourth colour, a clear blue, with no stretch below that
+  longer than 100 m; a way of up to 100 m between two of those counts
+  too); a peak with none has no approach score;
+- follows such ways down to the first car park the app shows, bus stop,
+  ferry terminal or station (with a road by it: not a mountain railway's
+  halt) it comes to, at least 50 m below the summit (or a quarter of a
+  low hill's height: a town park's car parks), reached within 300 m
+  along any way; a route that reaches none is not one;
+- finds each car park or stop's most direct route (the more walked ways a
+  little ahead: a way counts as its length, times up to 1.2 for the least
+  walked), then others, the ways already found counting double, in three
+  rounds (Snowdon's Miners' Track beside the Pyg Track);
+- keeps the main ways up, at most four: the best, then the direct ones,
+  then the longer ways round, each the most walked first; each no more
+  than 1.4 times as long as the shortest found (a much more direct route
+  makes a longer one no way up), and another way up, not a variant: 40%
+  of it more than 50 m from those kept (Snowdon: the Pyg and Miners'
+  Tracks, the Llanberis Path and Rhyd Ddu);
+- up a small hill, whose shortest route is under 4 km (8 km there and
+  back), also a popular one (most of its own part as walked as the lines
+  with a lighter middle) up to 2.2 times as long, and one as walked as
+  the busiest (a white middle) up to 3 times: from the far side, a longer
+  walk but no great one (Pendle Hill: from Barley, the north-west and
+  the Nick of Pendle as well as the direct way);
+- two at most from one village (car parks and stops within 400 m of each
+  other, not a whole town's), the second a direct one, half of it its
+  own, counting no more than 1.15 times as much as the first, or 1.4
+  times if popular (Great Gable: from Wasdale Head by Sty Head as well as
+  Gavel Neese); and it waits while a more walked route from elsewhere
+  can be kept (Pike of Blisco: from Great Langdale).
+
+The score is `jut.py`'s from every cell the routes kept cross, ranked as
+`jut.py` ranks, so it is never above the path score. It writes
+`approach-summits`, `-lines`, `-bases` and `-routes.shp` into the area's
+`jut` folder, of `kind` approach, which `Hiking.java` reads with the rest;
+each peak's routes (`route` 1, from zoom 8) carry its OSM id as text, `peak`, as
+its summit does, and the app shows them when its score is tapped.
+`data/work/<area>/jut/approach.tsv` lists every score with its routes.
+Great Britain takes two or three minutes.
 
 ### The walking graph
 
@@ -378,7 +455,7 @@ Italy's parts are 0.6 to 1.4 GB (October 2026 data): about 45% tiles,
   [Open Government Licence](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/)).
 - Contains Environment Agency LIDAR data © Environment Agency copyright
   and/or database right (LIDAR Composite DTM, Open Government Licence).
-- Heights in Italy produced using Copernicus WorldDEM-30
+- Heights on the Isle of Man produced using Copernicus WorldDEM-30
   © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018
   provided under COPERNICUS by the European Union and ESA; all rights
   reserved ([the Copernicus DEM](https://spacedata.copernicus.eu/collections/copernicus-digital-elevation-model),

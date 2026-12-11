@@ -135,7 +135,10 @@ COUNTRIES = {
     "italy": ("Italy", "6"), "norway": ("Norway", "4"), "switzerland": ("Switzerland", "4"),
     "austria": ("Austria", "4"), "germany": ("Germany", "6"), "france": ("France", "6"),
     "slovenia": ("Slovenia", "2"), "liechtenstein": ("Liechtenstein", "2"), "monaco": ("Monaco", "2"),
+    # Its six sheadings are too small to be counties: the island is one.
+    "isle-of-man": ("Isle of Man", "2"),
 }
+PEAKS_REACH = 0.25  # degrees round an area's regions: its peaks scored (the ranks look 15 km round; 0.25° is 17 km east-west in England)
 
 
 def use(grid):
@@ -641,7 +644,14 @@ def main():
         with Pool(1) as one:
             one.apply(water_and_counties, (area, pbf, sea_zip, index_path, water_path, counties_path))
     found = peaks(pbf)
-    print(f"    {len(found)} named peaks, read in {time.time() - t:.0f}s", flush=True)
+    # Those in or near the regions built (not England's counties left out, pipeline/regions.py).
+    import shapely
+    from regions import outline
+    near = outline(regions_path, area, PEAKS_REACH)
+    shapely.prepare(near)
+    every = len(found)
+    found = [p for p, inside in zip(found, shapely.contains_xy(near, [p[1] for p in found], [p[2] for p in found])) if inside]
+    print(f"    {len(found)} named peaks in or near the regions (of {every}), read in {time.time() - t:.0f}s", flush=True)
     lon, lat = np.array([p[1] for p in found]), np.array([p[2] for p in found])
     e, n = local(lon, lat)
     # Neighbours together, so a worker's reads of the grids overlap.

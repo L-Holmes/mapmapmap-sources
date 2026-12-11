@@ -11,10 +11,11 @@
 #   ./update-maps.sh --force   rebuild and publish even if nothing is newer
 #
 # Run it by hand whenever the maps should catch up with OpenStreetMap
-# (monthly is plenty). A full run is about three hours of building (Great
-# Britain, then Italy), then uploading ~18 GB (under two hours at 3 MB/s,
-# more on a slow line); it says what it is doing and how long each
-# part usually takes. No app release is needed: apps see the new data the
+# (monthly is plenty). A full run is a couple of hours of building (Great
+# Britain, less the counties of England's south and east that
+# pipeline/regions.py leaves out, then the Isle of Man), then uploading
+# ~11 GB (about an hour at 3 MB/s, more on a slow line); it says what it is
+# doing and how long each part usually takes. No app release is needed: apps see the new data the
 # next time they check, and offer each region's update. Needs Java 21+, uv
 # and a logged-in GitHub CLI; see README.md.
 #
@@ -121,11 +122,11 @@ EOF
   if [[ "$IS_DRAFT" != "true" ]]; then
     # Made as a draft and only published once every file is up, so no app
     # ever sees a catalogue whose files are still uploading.
-    NOTES="Map data for Great Britain and Italy, from OpenStreetMap; heights from OS Terrain 50 and the Environment Agency's LIDAR in Great Britain, and the Copernicus DEM in Italy; version $VERSION (Great Britain's data's date, and the pipeline's revision).
+    NOTES="Map data for Great Britain (less England's south and east) and the Isle of Man, from OpenStreetMap; heights from OS Terrain 50 and the Environment Agency's LIDAR in Great Britain, and the Copernicus DEM on the Isle of Man; version $VERSION (Great Britain's data's date, and the pipeline's revision).
 
 Each region is five files: \`<region>.mbtiles\` (vector map tiles), \`<region>.graph\` (the walking graph the app routes on), \`<region>.driving.graph\` (the driving graph), and \`<region>.shade.mbtiles\` and \`<region>.slope.mbtiles\` (raster tiles of hill shading, and of steep ground). \`catalog.json\` lists them with their sizes and SHA-256. A file over GitHub's limit is here in pieces, \`<file>.1\`, \`<file>.2\`, ...: join them in order (\`cat great-britain.mbtiles.? > great-britain.mbtiles\`). \`overview.mbtiles\` and \`app-regions.json\` are what the app ships inside itself.
 
-© OpenStreetMap contributors, available under the Open Database Licence. Contains OS data © Crown copyright and database right. Contains Environment Agency LIDAR data © Environment Agency copyright and/or database right, under the Open Government Licence v3.0. Heights in Italy produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved."
+© OpenStreetMap contributors, available under the Open Database Licence. Contains OS data © Crown copyright and database right. Contains Environment Agency LIDAR data © Environment Agency copyright and/or database right, under the Open Government Licence v3.0. Heights on the Isle of Man produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved."
     gh release create "$TAG" --repo "$REPO" --draft --title "Maps $VERSION" --notes "$NOTES"
   fi
 

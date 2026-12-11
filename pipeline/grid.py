@@ -22,6 +22,24 @@ import numpy as np
 OSGB = "EPSG:27700"
 GB_WIDTH = 700_000
 OS_TERRAIN = "OS Terrain 50"
+_MADE = {}
+
+
+def transformer(source, target):
+    """
+    pyproj's transformer from one CRS to another, made once in each process
+    and kept: making one to or from OSGB takes 40 ms (it looks through
+    PROJ's database for the best way), using it a few µs. Made afresh, once
+    for each lake and each peak, it was most of two hours of the peak
+    scores' step. By process, so a worker forked with one makes its own
+    rather than sharing the parent's open database.
+    """
+    key = (os.getpid(), source, target)
+    made = _MADE.get(key)
+    if made is None:
+        import pyproj
+        made = _MADE[key] = pyproj.Transformer.from_crs(source, target, always_xy=True)
+    return made
 
 
 class Grid:
@@ -52,12 +70,10 @@ class Grid:
 
     def to_grid(self):
         """A transformer from longitude and latitude to this grid's x and y, metres."""
-        import pyproj
-        return pyproj.Transformer.from_crs("EPSG:4326", self.crs, always_xy=True)
+        return transformer("EPSG:4326", self.crs)
 
     def to_wgs(self):
-        import pyproj
-        return pyproj.Transformer.from_crs(self.crs, "EPSG:4326", always_xy=True)
+        return transformer(self.crs, "EPSG:4326")
 
     def open(self, path, dtype, mode="w+"):
         """A new grid file of this shape: sparse on disk, every cell 0 until written."""

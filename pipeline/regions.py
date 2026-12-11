@@ -3,11 +3,13 @@
 The download regions, from Geofabrik's index, each in the area it is cut
 from (pipeline/areas.py), those of the areas built:
 
-    Great Britain, its three countries, and England's counties
-    Italy, in Geofabrik's five parts
+    Great Britain, its three countries, and England's counties, less
+        LEFT_OUT (England and Great Britain are what is left)
+    the Isle of Man, whole
 
 and of the areas defined but not built, none:
 
+    Italy, in Geofabrik's five parts
     the Alps, by country: the Austrian, French (with Monaco), German,
         Italian and Swiss (with Liechtenstein) Alps, each the Alps' part
         of it, and all of Slovenia
@@ -20,7 +22,7 @@ graphs, and each region's "area". The app asset is the same regions with
 outlines simplified to a few hundred metres, enough to tell which region a
 position is in, offline.
 
-Italy (and the Alps and Norway) are only headings: each whole would be over
+Italy (and the Alps and Norway) would be only headings: each whole would be over
 GitHub's 2 GiB a file, and more than a phone wants. Such a region is
 "download": false, and nothing is cut for it. Great Britain is all of its
 regions in one, as it always has been.
@@ -40,6 +42,15 @@ from areas import AREAS  # noqa: E402
 
 TOP = "great-britain"
 COUNTRIES = ["england", "scotland", "wales"]
+# England's counties left out of the maps (December 2026, the owner's call): no hiking there, and leaving them out
+# makes ./update-maps.sh quicker and the downloads smaller. Geofabrik's Cambridgeshire takes in Huntingdon and
+# Peterborough. England, and Great Britain, are the counties kept, as Geofabrik draws them (a few km past each
+# border); nothing is built for the rest. To have one back, take it out of here.
+LEFT_OUT = {
+    "lincolnshire", "norfolk", "suffolk", "essex", "kent", "east-sussex", "west-sussex", "surrey", "greater-london",
+    "isle-of-wight", "hampshire", "oxfordshire", "buckinghamshire", "berkshire", "northamptonshire",
+    "hertfordshire", "bedfordshire", "cambridgeshire", "rutland",
+}
 # Each the Alps' part of the countries named, by Geofabrik's outlines, which
 # run a few km past each border, as the counties' do.
 ALPS = [
@@ -80,18 +91,25 @@ def main():
 
     regions = []
     countries = []
+    unknown = LEFT_OUT - {c["properties"]["id"] for c in features.values() if c["properties"].get("parent") == "england"}
+    if unknown:
+        sys.exit(f"regions.py: LEFT_OUT names {sorted(unknown)}, which Geofabrik has no county of")
     for country in COUNTRIES:
         f = features[country]
         geom = shape(f["geometry"])
-        countries.append(geom)
-        regions.append(region(country, f["properties"]["name"], TOP, "gb", geom))
         children = sorted(
-            (c for c in features.values() if c["properties"].get("parent") == country),
+            (c for c in features.values() if c["properties"].get("parent") == country and c["properties"]["id"] not in LEFT_OUT),
             key=lambda c: c["properties"]["name"],
         )
+        if country == "england":
+            # What is left of it: the counties kept.
+            geom = shapely.intersection(geom, shapely.union_all([shape(c["geometry"]) for c in children]))
+        countries.append(geom)
+        regions.append(region(country, f["properties"]["name"], TOP, "gb", geom))
         for c in children:
             regions.append(region(c["properties"]["id"], c["properties"]["name"], country, "gb", shape(c["geometry"])))
     regions.insert(0, region(TOP, "Great Britain", None, "gb", shapely.union_all(countries)))
+    regions.insert(len(regions), region("isle-of-man", "Isle of Man", None, "iom", outline("isle-of-man")))
 
     alps = outline("alps")
     regions.append(region("alps", "The Alps", None, "alps", shapely.union_all([alps, outline("slovenia")]), download=False))

@@ -5,12 +5,18 @@ end, from its own OpenStreetMap extract (Geofabrik's) and its own height
 grid, and its regions (pipeline/regions.py) are cut from what it builds:
 
     gb        Great Britain: OS Terrain 50, and the Environment Agency's
-              LIDAR in England (pipeline/terrain.py, pipeline/lidar.py)
-    italy     Italy, San Marino and the Vatican
+              LIDAR in England (pipeline/terrain.py, pipeline/lidar.py);
+              less the counties of England's south and east that
+              pipeline/regions.py leaves out (LEFT_OUT)
+    iom       the Isle of Man: Geofabrik's extract of its own (the United
+              Kingdom's has none of it), the Copernicus DEM's heights (OS
+              Terrain 50 stops at Great Britain's coast)
 
-and, defined and tried (October 2026: their parts 0.3 to 1.8 GB each)
-but not built, as BUILT leaves them out:
+and, defined and tried but not built, as BUILT leaves them out:
 
+    italy     Italy, San Marino and the Vatican: built and published from
+              October to December 2026, left out since (December 2026) to
+              make ./update-maps.sh quicker
     alps      the Alps, from Geofabrik's Alps extract, which reaches from
               Marseille to Vienna
     slovenia  Slovenia, which is only partly in that
@@ -104,11 +110,13 @@ DEFINED = {a.id: a for a in [
     Area("alps", "the Alps", "europe/alps", (4.7, 42.55, 16.9, 48.55), lon0=10.8),
     Area("slovenia", "Slovenia", "europe/slovenia", (13.15, 45.25, 16.75, 47.05), lon0=15),
     Area("italy", "Italy", "europe/italy", (6.45, 34.95, 19.3, 47.25), lon0=12.8),
+    # Geofabrik's outline of it, which takes in the sea round it (the extract's bounds).
+    Area("iom", "the Isle of Man", "europe/isle-of-man", (-5.45, 53.7, -3.65, 54.7), lon0=-4.5),
     # Copernicus has 2" of longitude a cell north of 60°: 30 m cells are as fine as it is.
     Area("norway", "Norway", "europe/norway", (2.2, 57.45, 33.8, 72.55), lon0=18, cell=30),
 ]}
 # Those built and published, in the order they are built.
-BUILT = ("gb", "italy")
+BUILT = ("gb", "iom")
 AREAS = {id: DEFINED[id] for id in BUILT}
 
 
